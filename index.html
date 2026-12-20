@@ -166,22 +166,6 @@
 
   <!-- ==================== JAVASCRIPT LOGIC ==================== -->
   <script>
-    // 1. PWA MANIFEST DINÁMICO
-    (function setupDynamicManifest() {
-      const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="40" fill="#09090b"/><path d="M48 96h96M64 68v56M128 68v56M48 78v36M144 78v36" stroke="#10b981" stroke-width="14" stroke-linecap="round"/></svg>`;
-      const iconUrl = 'data:image/svg+xml;base64,' + btoa(iconSvg);
-      const manifest = {
-        name: 'GymTrack Pro', short_name: 'GymTrack', start_url: '.', display: 'standalone',
-        background_color: '#09090b', theme_color: '#09090b', orientation: 'portrait',
-        icons: [{ src: iconUrl, sizes: '192x192', type: 'image/svg+xml' }]
-      };
-      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
-      const link = document.createElement('link');
-      link.rel = 'manifest';
-      link.href = URL.createObjectURL(blob);
-      document.head.appendChild(link);
-    })();
-
     let deferredPrompt = null;
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -385,6 +369,194 @@
       if (w <= 0) return 0;
       const factor = r >= 10 ? 1.05 : (r >= 6 ? 1.025 : 1.015);
       return Math.round((w * factor) * 2) / 2;
+    }
+
+    // 4b. MOTOR DE SOBRECARGA PROGRESIVA (100% LOCAL)
+    function roundToStep(value, step) {
+      return Math.round(value / step) * step;
+    }
+
+    function getExerciseStep(exerciseName = '') {
+      const n = String(exerciseName).toLowerCase();
+      const unit = appData.settings?.unit || 'kg';
+      const base = (n.includes('elevacion') || n.includes('elevación') || n.includes('lateral') || n.includes('pájaro') || n.includes('pajaro') || n.includes('bicep') || n.includes('bícep') || n.includes('tricep') || n.includes('trícep') || n.includes('face pull'))
+        ? 1.25
+        : 2.5;
+      return unit === 'lb' ? roundToStep(base * 2.20462, 2.5) : base;
+    }
+
+    function getExerciseSessionsFromHistory(exerciseName) {
+      const sessions = [];
+      for (const w of (appData.history || [])) {
+        const exList = (w.exercises || []).filter(e => e.name === exerciseName);
+        if (!exList.length) continue;
+        let maxWeight = 0, bestReps = 0, best1RM = 0, vol = 0, hasData = false;
+        for (const e of exList) {
+          if (Array.isArray(e.sets) && e.sets.length) {
+            for (const s of e.sets) {
+              const weight = parseFloat(s.weight) || 0;
+              const reps = parseFloat(s.reps) || 0;
+              if (weight > 0 || reps > 0) hasData = true;
+              if (s.done !== false) vol += weight * reps;
+              if (weight > maxWeight) { maxWeight = weight; bestReps = reps; }
+              const rm = calcEpley1RM(weight, reps);
+              if (rm > best1RM) best1RM = rm;
+            }
+          } else {
+            const weight = parseFloat(e.maxWeight) || 0;
+            const reps = parseFloat(e.reps) || 0;
+            if (weight > 0 || reps > 0) hasData = true;
+            vol += parseFloat(e.volume) || (weight * reps);
+            if (weight > maxWeight) { maxWeight = weight; bestReps = reps; }
+            best1RM = Math.max(best1RM, parseFloat(e.est1RM) || calcEpley1RM(weight, reps));
+          }
+        }
+        if (hasData) {
+          sessions.push({ date: w.date, id: w.id, maxWeight, bestReps, best1RM, vol });
+        }
+      }
+      return sessions;
+    }
+
+    function getProgressionAdvice(exerciseName, fallbackWeight = 0, targetRepsStr = '8-12') {
+      const unit = appData.settings?.unit || 'kg';
+      const step = getExerciseStep(exerciseName);
+      const parsedRange = String(targetRepsStr || '12').match(/(\d+)(?:\s*-\s*(\d+))?/);
+      const repCeiling = parsedRange ? parseInt(parsedRange[2] || parsedRange[1], 10) : 12;
+      const sessions = getExerciseSessionsFromHistory(exerciseName);
+
+      if (!sessions.length) {
+        const w = parseFloat(fallbackWeight) || 0;
+        return {
+          status: 'nodata',
+          targetWeight: w,
+          badge: w > 0 ? `Base ${w} ${unit}` : 'Sin base',
+          reason: w > 0
+            ? `Sin historial previo. Empieza con ${w} ${unit} y busca ${repCeiling} reps limpias.`
+            : 'Registra al menos 1 sesión con peso para calcular progresión.'
+        };
+      }
+
+      const latest = sessions[0];
+      const prev = sessions[1];
+      const currentTop = latest.maxWeight > 0 ? latest.maxWeight : (parseFloat(fallbackWeight) || 0);
+
+      if (currentTop <= 0) {
+        return {
+          status: 'nodata',
+          targetWeight: 0,
+          badge: 'Peso corporal / tiempo',
+          reason: 'Aumenta repeticiones o segundos de control en cada serie.'
+        };
+      }
+
+      const hitLatest = latest.bestReps >= repCeiling;
+      const hitPrev = prev && prev.maxWeight >= latest.maxWeight && prev.bestReps >= repCeiling;
+
+      if (hitLatest && (hitPrev || !prev)) {
+        const nextWeight = roundToStep(currentTop + step, step);
+        return {
+          status: 'ready',
+          targetWeight: nextWeight,
+          badge: `Subir a ${nextWeight} ${unit}`,
+          reason: `Cumpliste ${latest.bestReps} reps (meta ${repCeiling}) en ${currentTop} ${unit}. Ya puedes subir +${step} ${unit}.`
+        };
+      }
+
+      const lastThreeSame =
+        sessions.length >= 3 &&
+        sessions.slice(0, 3).every(s => Math.abs(s.maxWeight - latest.maxWeight) < 0.01) &&
+        sessions[0].bestReps <= sessions[2].bestReps;
+
+      if (lastThreeSame) {
+        const deloadWeight = roundToStep(currentTop * 0.9, step);
+        return {
+          status: 'deload',
+          targetWeight: deloadWeight,
+          badge: `Descarga ${deloadWeight} ${unit}`,
+          reason: `3 sesiones sin avanzar en ${currentTop} ${unit}. Baja ~10% o revisa descanso y técnica.`
+        };
+      }
+
+      const nextBump = roundToStep(currentTop + step, step);
+      return {
+        status: 'building',
+        targetWeight: currentTop,
+        badge: `Mantener ${currentTop} ${unit}`,
+        reason: `Llevas ${latest.bestReps} reps en ${currentTop} ${unit}. Consolida ${repCeiling} reps antes de subir a ${nextBump} ${unit}.`
+      };
+    }
+
+    function getRoutineProgressionSummary(routine) {
+      const exs = routine?.exercises || [];
+      const items = exs.map(ex => ({
+        name: ex.name,
+        ...getProgressionAdvice(ex.name, ex.weight, ex.reps)
+      }));
+      const readyCount = items.filter(i => i.status === 'ready').length;
+      const deloadCount = items.filter(i => i.status === 'deload').length;
+      return { readyCount, deloadCount, total: items.length, items };
+    }
+
+    function openWorkoutDetail(workoutId) {
+      const unit = appData.settings?.unit || 'kg';
+      const w = (appData.history || []).find(item => String(item.id) === String(workoutId));
+      if (!w) return;
+
+      const exercises = w.exercises || [];
+      const blocksHtml = exercises.length
+        ? exercises.map(ex => {
+            const routineMatch = (appData.routines || []).find(r => r.id === w.routineId);
+            const exConfig = routineMatch?.exercises?.find(e => e.name === ex.name);
+            const advice = getProgressionAdvice(ex.name, ex.maxWeight || exConfig?.weight || 0, exConfig?.reps || '8-12');
+            const badgeClass = advice.status === 'ready'
+              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+              : advice.status === 'deload'
+              ? 'bg-amber-500/15 text-amber-200 border-amber-500/40'
+              : 'bg-zinc-800 text-zinc-300 border-zinc-700';
+
+            const setsHtml = Array.isArray(ex.sets) && ex.sets.length
+              ? ex.sets.map((s, idx) => `
+                  <div class="flex items-center justify-between text-xs py-1 border-b border-zinc-800/70 tabular-nums">
+                    <span class="text-zinc-400">Serie ${idx + 1}${s.done === false ? ' (no marc.)' : ''}</span>
+                    <span class="text-zinc-100 font-semibold">${s.weight || 0} ${unit} × ${s.reps || 0} reps</span>
+                  </div>
+                `).join('')
+              : `
+                  <div class="flex items-center justify-between text-xs py-1 border-b border-zinc-800/70 tabular-nums">
+                    <span class="text-zinc-400">Mejor marca</span>
+                    <span class="text-zinc-100 font-semibold">${ex.maxWeight || 0} ${unit} × ${ex.reps || 0} reps</span>
+                  </div>
+                  <div class="flex items-center justify-between text-xs py-1 tabular-nums">
+                    <span class="text-zinc-400">1RM est. / Volumen</span>
+                    <span class="text-zinc-300">${ex.est1RM || 0} ${unit} • ${Math.round(ex.volume || 0)} ${unit}</span>
+                  </div>
+                `;
+
+            return `
+              <div class="p-3.5 rounded-xl bg-zinc-950/70 border border-zinc-800 space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="text-sm font-bold text-zinc-100 leading-snug">${ex.name}</p>
+                    <p class="text-[11px] text-zinc-400 mt-0.5">${advice.reason}</p>
+                  </div>
+                  <span class="text-[10px] font-bold px-2 py-1 rounded-lg border shrink-0 ${badgeClass}">${advice.badge}</span>
+                </div>
+                <div class="pt-1">${setsHtml}</div>
+              </div>
+            `;
+          }).join('')
+        : '<p class="text-xs text-zinc-400">Este entrenamiento no tiene desglose de ejercicios guardado.</p>';
+
+      openModal(w.routineName || 'Detalle de entrenamiento', `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between text-xs text-zinc-400 bg-zinc-950/70 border border-zinc-800 rounded-xl p-3">
+            <span>${w.date} • ${formatTime(w.durationSec || 0)}</span>
+            <span class="text-emerald-400 font-bold">${Math.round(w.totalVolume || 0)} ${unit} • ${w.completedSets || 0} series</span>
+          </div>
+          <div class="space-y-2.5">${blocksHtml}</div>
+        </div>
+      `);
     }
 
     // 5. PERFIL INICIAL / ONBOARDING
@@ -669,11 +841,20 @@
 
         <div class="space-y-3">
           ${appData.routines.map(r => `
+            ${(() => {
+              const summary = getRoutineProgressionSummary(r);
+              return `
             <div class="glass-card p-4 space-y-3">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <h3 class="text-sm font-bold text-white leading-snug">${r.name}</h3>
                   ${r.notes ? `<p class="text-[11px] text-zinc-400 mt-0.5">${r.notes}</p>` : ''}
+                  <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${summary.readyCount ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40' : 'bg-zinc-800 text-zinc-400 border-zinc-700'}">
+                      ${summary.readyCount ? `${summary.readyCount} ejercicio(s) listos para subir` : 'Consolidando cargas'}
+                    </span>
+                    ${summary.deloadCount ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-500/15 text-amber-200 border-amber-500/40">${summary.deloadCount} descarga</span>` : ''}
+                  </div>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                   <button onclick="openAddExerciseModal('${r.id}')" class="p-2 rounded-lg bg-zinc-800 text-emerald-400 hover:bg-zinc-700"><i data-lucide="plus" class="w-4 h-4"></i></button>
@@ -681,20 +862,33 @@
                 </div>
               </div>
               <div class="space-y-1.5">
-                ${r.exercises.map(ex => `
-                  <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-900/80 border border-zinc-800/80 text-xs">
-                    <div class="min-w-0 pr-2">
+                ${r.exercises.map(ex => {
+                  const adv = getProgressionAdvice(ex.name, ex.weight, ex.reps);
+                  const pill = adv.status === 'ready'
+                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                    : adv.status === 'deload'
+                    ? 'bg-amber-500/15 text-amber-200 border-amber-500/40'
+                    : 'bg-zinc-800 text-zinc-300 border-zinc-700';
+                  return `
+                  <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-900/80 border border-zinc-800/80 text-xs">
+                    <div class="min-w-0 pr-1">
                       <p class="font-medium text-zinc-200 truncate">${ex.name}</p>
-                      <p class="text-[11px] text-zinc-400">${ex.sets} × ${ex.reps} • Próx: ${ex.weight}${unit} • Desc: ${ex.rest}s</p>
+                      <p class="text-[11px] text-zinc-400">${ex.sets} × ${ex.reps} • Base: ${ex.weight}${unit} • Desc: ${ex.rest}s</p>
+                      <p class="text-[10px] text-zinc-500 mt-0.5">${adv.reason}</p>
                     </div>
-                    <button onclick="deleteExercise('${r.id}','${ex.id}')" class="text-zinc-500 hover:text-rose-400 p-1"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <span class="text-[10px] font-bold px-2 py-0.5 rounded-lg border ${pill}">${adv.badge}</span>
+                      <button onclick="deleteExercise('${r.id}','${ex.id}')" class="text-zinc-500 hover:text-rose-400 p-1"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                    </div>
                   </div>
-                `).join('')}
+                `;}).join('')}
               </div>
               <button onclick="startWorkout('${r.id}')" class="btn-press w-full py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center justify-center gap-1.5">
                 <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i> Entrenar esta rutina
               </button>
             </div>
+              `;
+            })()}
           `).join('')}
         </div>
       `;
@@ -909,7 +1103,7 @@
         });
         if (exVol > 0 || bestWeight > 0) {
           const nextSuggested = calcNextWeight(bestWeight, bestReps);
-          exerciseLogs.push({ name: ex.name, maxWeight: bestWeight, reps: bestReps, est1RM: Math.round(best1RM * 10) / 10, nextWeight: nextSuggested, volume: exVol });
+          exerciseLogs.push({ name: ex.name, maxWeight: bestWeight, reps: bestReps, est1RM: Math.round(best1RM * 10) / 10, nextWeight: nextSuggested, volume: exVol, sets: ex.sets.map(s => ({ weight: s.weight, reps: s.reps, done: !!s.done })) });
           // Actualiza el peso sugerido en la rutina automáticamente
           if (routineRef) {
             const targetEx = routineRef.exercises.find(x => x.id === ex.id);
@@ -1020,16 +1214,19 @@
         <div class="glass-card p-4 space-y-2.5">
           <h3 class="text-sm font-bold">Historial reciente</h3>
           ${appData.history.length ? appData.history.slice(0, 10).map(h => `
-            <div class="p-3 rounded-xl bg-zinc-900/80 border border-zinc-800/80 flex items-center justify-between">
+            <button onclick="openWorkoutDetail('${h.id}')" class="w-full text-left p-3 rounded-xl bg-zinc-900/80 border border-zinc-800/80 hover:border-emerald-500/40 flex items-center justify-between transition-all">
               <div class="min-w-0 pr-2">
                 <p class="text-xs font-bold truncate">${h.routineName}</p>
-                <p class="text-[11px] text-zinc-400">${h.date} • ${formatTime(h.durationSec)}</p>
+                <p class="text-[11px] text-zinc-400">${h.date} • ${formatTime(h.durationSec)} • Toca para ver detalle</p>
               </div>
-              <div class="text-right shrink-0">
-                <p class="text-xs font-bold text-emerald-400">${Math.round(h.totalVolume)} ${unit}</p>
-                <p class="text-[10px] text-zinc-500">${h.completedSets} series</p>
+              <div class="text-right shrink-0 flex items-center gap-2">
+                <div>
+                  <p class="text-xs font-bold text-emerald-400">${Math.round(h.totalVolume)} ${unit}</p>
+                  <p class="text-[10px] text-zinc-500">${h.completedSets} series</p>
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-zinc-500"></i>
               </div>
-            </div>
+            </button>
           `).join('') : '<p class="text-xs text-zinc-500">Completa tu primera sesión para ver el historial y proyecciones.</p>'}
         </div>
       `;
