@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:;" />
   <meta name="theme-color" content="#09090b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -10,66 +11,13 @@
   <meta name="description" content="Seguimiento integral del progreso en el gimnasio, rutinas, cronómetro, 1RM, calendario y seguridad local." />
   <title>GymTrack Pro</title>
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
-          colors: {
-            emerald: { 400: '#34d399', 500: '#10b981', 600: '#059669' }
-          }
-        }
-      }
-    };
-  </script>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./vendor/app.css" />
 
-  <!-- Google Fonts: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
-
-  <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-  <style>
-    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
-    body {
-      background-color: #09090b;
-      color: #f4f4f5;
-      font-family: 'Inter', system-ui, sans-serif;
-      overscroll-behavior-y: none;
-    }
-    input, textarea, select { -webkit-user-select: text; user-select: text; }
-    ::-webkit-scrollbar { width: 4px; height: 4px; }
-    ::-webkit-scrollbar-track { background: #09090b; }
-    ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 9999px; }
-    .safe-bottom { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
-    .safe-top { padding-top: max(0.75rem, env(safe-area-inset-top)); }
-    .glass-card {
-      background: #111114;
-      border: 1px solid #27272a;
-      border-radius: 1rem;
-    }
-    .neon-glow { box-shadow: 0 0 18px -4px rgba(16, 185, 129, 0.45); }
-    .btn-press:active { transform: scale(0.96); }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(6px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    .animate-fade { animation: fadeIn 0.22s ease-out forwards; }
-  </style>
-  <link rel="manifest" href="manifest.json" />
-<script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
-  }
-</script>
+  <script src="./vendor/lucide.min.js"></script>
+  <script src="./vendor/chart.umd.min.js"></script>
 </head>
 <body class="min-h-screen flex flex-col bg-zinc-950 text-zinc-100">
 
