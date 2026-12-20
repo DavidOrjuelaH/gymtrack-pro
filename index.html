@@ -330,7 +330,7 @@
       document.getElementById('modal-title').textContent = title;
       document.getElementById('modal-content').innerHTML = htmlContent;
       document.getElementById('modal-overlay').classList.remove('hidden');
-      lucide.createIcons();
+      if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
     }
 
     function closeModal() { document.getElementById('modal-overlay').classList.add('hidden'); }
@@ -551,7 +551,7 @@
       openModal(w.routineName || 'Detalle de entrenamiento', `
         <div class="space-y-3">
           <div class="flex items-center justify-between text-xs text-zinc-400 bg-zinc-950/70 border border-zinc-800 rounded-xl p-3">
-            <span>${w.date} • ${formatTime(w.durationSec || 0)}</span>
+            <span>${w.date || '--'} • ${formatTime(w.durationSec || 0)}</span>
             <span class="text-emerald-400 font-bold">${Math.round(w.totalVolume || 0)} ${unit} • ${w.completedSets || 0} series</span>
           </div>
           <div class="space-y-2.5">${blocksHtml}</div>
