@@ -64,6 +64,12 @@
     }
     .animate-fade { animation: fadeIn 0.22s ease-out forwards; }
   </style>
+  <link rel="manifest" href="manifest.json" />
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+  }
+</script>
 </head>
 <body class="min-h-screen flex flex-col bg-zinc-950 text-zinc-100">
 
