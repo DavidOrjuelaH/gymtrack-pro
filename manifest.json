@@ -1,6 +1,8 @@
 {
+  "id": "./",
   "name": "GymTrack Pro",
   "short_name": "GymTrack",
+  "description": "Seguimiento integral del progreso en el gimnasio, rutinas, cronómetro, 1RM, calendario y seguridad local.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -9,10 +11,22 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "./icon.svg",
-      "sizes": "192x192 512x512",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
