@@ -102,7 +102,7 @@
   </header>
 
   <!-- ==================== MAIN CONTENT AREA ==================== -->
-  <main class="flex-1 w-full max-w-lg mx-auto px-4 pt-4 pb-28 overflow-x-hidden">
+  <main id="main-content" class="flex-1 w-full max-w-lg mx-auto px-4 pt-4 pb-28 overflow-x-hidden transition-[padding] duration-200">
     <section id="tab-home" class="tab-section space-y-4 animate-fade"></section>
     <section id="tab-routines" class="tab-section space-y-4 hidden animate-fade"></section>
     <section id="tab-workout" class="tab-section space-y-4 hidden animate-fade"></section>
@@ -876,9 +876,10 @@
                       <p class="text-[11px] text-zinc-400">${ex.sets} × ${ex.reps} • Base: ${ex.weight}${unit} • Desc: ${ex.rest}s</p>
                       <p class="text-[10px] text-zinc-500 mt-0.5">${adv.reason}</p>
                     </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
+                    <div class="flex items-center gap-1 shrink-0">
                       <span class="text-[10px] font-bold px-2 py-0.5 rounded-lg border ${pill}">${adv.badge}</span>
-                      <button onclick="deleteExercise('${r.id}','${ex.id}')" class="text-zinc-500 hover:text-rose-400 p-1"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                      <button onclick="openEditExerciseModal('${r.id}','${ex.id}')" title="Editar ejercicio" class="text-zinc-400 hover:text-emerald-400 p-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                      <button onclick="deleteExercise('${r.id}','${ex.id}')" title="Eliminar ejercicio" class="text-zinc-500 hover:text-rose-400 p-1"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
                     </div>
                   </div>
                 `;}).join('')}
@@ -950,6 +951,49 @@
         rest: parseInt(document.getElementById('ex-rest').value) || 90
       });
       saveData(); closeModal(); renderRoutines(); lucide.createIcons(); showToast('Ejercicio agregado');
+    }
+
+    function openEditExerciseModal(routineId, exId) {
+      const r = appData.routines.find(x => x.id === routineId);
+      const ex = r?.exercises.find(e => e.id === exId);
+      if (!r || !ex) return;
+      openModal('Editar Ejercicio', `
+        <form onsubmit="saveEditedExercise(event, '${routineId}', '${exId}')" class="space-y-3">
+          <div><label class="text-xs text-zinc-400 font-medium">Nombre del ejercicio</label>
+          <input id="edit-ex-name" required value="${String(ex.name || '').replace(/"/g, '&quot;')}" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-800 border border-zinc-700 text-sm focus:outline-none focus:border-emerald-500" /></div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="text-xs text-zinc-400 font-medium">Series</label><input id="edit-ex-sets" type="number" min="1" max="12" value="${ex.sets || 3}" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-800 border border-zinc-700 text-sm" /></div>
+            <div><label class="text-xs text-zinc-400 font-medium">Reps objetivo</label><input id="edit-ex-reps" value="${String(ex.reps || '10-12').replace(/"/g, '&quot;')}" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-800 border border-zinc-700 text-sm" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="text-xs text-zinc-400 font-medium">Peso sugerido (${appData.settings.unit})</label><input id="edit-ex-weight" type="number" step="0.5" value="${ex.weight ?? 0}" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-800 border border-zinc-700 text-sm" /></div>
+            <div><label class="text-xs text-zinc-400 font-medium">Descanso (seg)</label><input id="edit-ex-rest" type="number" step="5" min="0" value="${ex.rest ?? 90}" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-800 border border-zinc-700 text-sm" /></div>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 text-zinc-950 font-bold text-sm">Guardar cambios</button>
+        </form>
+      `);
+    }
+
+    function saveEditedExercise(e, routineId, exId) {
+      e.preventDefault();
+      const r = appData.routines.find(x => x.id === routineId);
+      const ex = r?.exercises.find(item => item.id === exId);
+      if (!r || !ex) return;
+      const newName = document.getElementById('edit-ex-name').value.trim();
+      const newRest = Math.max(0, parseInt(document.getElementById('edit-ex-rest').value, 10) || 0);
+      ex.name = newName || ex.name;
+      ex.sets = Math.max(1, parseInt(document.getElementById('edit-ex-sets').value, 10) || ex.sets || 3);
+      ex.reps = document.getElementById('edit-ex-reps').value.trim() || ex.reps || '10';
+      ex.weight = parseFloat(document.getElementById('edit-ex-weight').value) || 0;
+      ex.rest = newRest;
+      if (activeWorkout && activeWorkout.routineId === routineId) {
+        const activeEx = activeWorkout.exercises.find(item => item.id === exId);
+        if (activeEx) {
+          activeEx.name = ex.name;
+          activeEx.rest = ex.rest;
+        }
+      }
+      saveData(); closeModal(); renderRoutines(); lucide.createIcons(); showToast('Ejercicio actualizado');
     }
 
     function deleteExercise(routineId, exId) {
@@ -1029,11 +1073,16 @@
         <div class="space-y-3">
           ${activeWorkout.exercises.map((ex, exIdx) => `
             <div class="glass-card p-4 space-y-3">
-              <div class="flex items-center justify-between">
-                <h3 class="text-sm font-bold text-zinc-100">${ex.name}</h3>
-                <button onclick="startRestTimer(${ex.rest})" class="px-2 py-1 rounded-lg bg-zinc-800 text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
-                  <i data-lucide="timer" class="w-3 h-3"></i> ${ex.rest}s
-                </button>
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm font-bold text-zinc-100 truncate">${ex.name}</h3>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="openEditActiveExerciseModal(${exIdx})" title="Editar nombre o descanso" class="px-2 py-1 rounded-lg bg-zinc-800 text-[11px] font-semibold text-zinc-300 hover:text-emerald-400 flex items-center gap-1">
+                    <i data-lucide="pencil" class="w-3 h-3"></i>
+                  </button>
+                  <button onclick="startRestTimer(${ex.rest})" class="px-2 py-1 rounded-lg bg-zinc-800 text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
+                    <i data-lucide="timer" class="w-3 h-3"></i> ${ex.rest}s
+                  </button>
+                </div>
               </div>
               <div class="grid grid-cols-12 gap-2 text-[10px] font-semibold text-zinc-500 uppercase px-1">
                 <span class="col-span-2">Serie</span><span class="col-span-4">${unit}</span><span class="col-span-4">Reps</span><span class="col-span-2 text-center">Listo</span>
@@ -1065,6 +1114,30 @@
     }
 
     function updateSet(exIdx, sIdx, field, val) { activeWorkout.exercises[exIdx].sets[sIdx][field] = parseFloat(val) || 0; }
+    function openEditActiveExerciseModal(exIdx) {
+      const ex = activeWorkout?.exercises?.[exIdx];
+      if (!ex) return;
+      openModal('Editar en sesión activa', `
+        <form onsubmit="saveActiveExerciseEdit(event, ${exIdx})" class="space-y-3">
+          <div><label class="text-xs text-zinc-400 font-medium">Nombre del ejercicio</label>
+          <input id="act-ex-name" required value="${String(ex.name || '').replace(/"/g, '&quot;')}" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-800 border border-zinc-700 text-sm focus:outline-none focus:border-emerald-500" /></div>
+          <div><label class="text-xs text-zinc-400 font-medium">Descanso (seg)</label>
+          <input id="act-ex-rest" type="number" min="0" step="5" value="${ex.rest ?? 90}" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-zinc-800 border border-zinc-700 text-sm focus:outline-none focus:border-emerald-500" /></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 text-zinc-950 font-bold text-sm">Aplicar</button>
+        </form>
+      `);
+    }
+    function saveActiveExerciseEdit(e, exIdx) {
+      e.preventDefault();
+      const ex = activeWorkout?.exercises?.[exIdx];
+      if (!ex) return;
+      ex.name = document.getElementById('act-ex-name').value.trim() || ex.name;
+      ex.rest = Math.max(0, parseInt(document.getElementById('act-ex-rest').value, 10) || 0);
+      const r = appData.routines.find(item => item.id === activeWorkout.routineId);
+      const rEx = r?.exercises.find(item => item.id === ex.id);
+      if (rEx) { rEx.name = ex.name; rEx.rest = ex.rest; saveData(); }
+      closeModal(); renderWorkout(); lucide.createIcons(); showToast('Ejercicio actualizado');
+    }
     function toggleSetDone(exIdx, sIdx) {
       const s = activeWorkout.exercises[exIdx].sets[sIdx];
       s.done = !s.done;
@@ -1127,6 +1200,7 @@
     function startRestTimer(seconds) {
       restTotal = seconds; restRemaining = seconds; restPaused = false;
       document.getElementById('rest-timer-bar').classList.remove('hidden');
+      document.getElementById('main-content')?.classList.replace('pb-28', 'pb-48');
       updateRestUI();
       clearInterval(restInterval);
       restInterval = setInterval(() => {
@@ -1146,7 +1220,11 @@
       document.getElementById('rest-pause-btn').innerHTML = restPaused ? '<i data-lucide="play" class="w-4 h-4"></i>' : '<i data-lucide="pause" class="w-4 h-4"></i>';
       lucide.createIcons();
     }
-    function stopRestTimer() { clearInterval(restInterval); document.getElementById('rest-timer-bar').classList.add('hidden'); }
+    function stopRestTimer() {
+      clearInterval(restInterval);
+      document.getElementById('rest-timer-bar').classList.add('hidden');
+      document.getElementById('main-content')?.classList.replace('pb-48', 'pb-28');
+    }
 
     // 11. RENDER: PROGRESO, CALENDARIO Y GRÁFICAS
     function buildCalendarHtml() {
@@ -1384,6 +1462,11 @@
           </div>
         </div>
 
+        <button onclick="restartApp()" class="w-full glass-card p-4 flex items-center justify-between text-left border-amber-500/30 hover:border-amber-400/50">
+          <div class="flex items-center gap-3"><i data-lucide="rotate-ccw" class="w-5 h-5 text-amber-400"></i><div><p class="text-sm font-bold">Reiniciar app</p><p class="text-xs text-zinc-400">Limpia caché y recarga conservando tus datos</p></div></div>
+          <i data-lucide="chevron-right" class="w-5 h-5 text-zinc-500"></i>
+        </button>
+
         <button onclick="triggerInstall()" class="w-full glass-card p-4 flex items-center justify-between text-left border-emerald-500/25">
           <div class="flex items-center gap-3"><i data-lucide="smartphone" class="w-5 h-5 text-emerald-400"></i><div><p class="text-sm font-bold">Instalar como App (PWA)</p><p class="text-xs text-zinc-400">Guía rápida para iOS y Android</p></div></div>
           <i data-lucide="chevron-right" class="w-5 h-5 text-zinc-500"></i>
@@ -1417,6 +1500,39 @@
         } catch (err) { showToast('Archivo JSON inválido'); }
       };
       reader.readAsText(file);
+    }
+
+    // 12b. ATRÁS EN MODALES (TWA / ANDROID) Y REINICIO LIMPIO
+    let modalHistoryPushed = false;
+    const __origOpenModal = openModal;
+    openModal = function(title, htmlContent) {
+      __origOpenModal(title, htmlContent);
+      if (!modalHistoryPushed) {
+        try { history.pushState({ gymtrackModal: true }, ''); modalHistoryPushed = true; } catch (e) {}
+      }
+    };
+    const __origCloseModal = closeModal;
+    closeModal = function() {
+      __origCloseModal();
+      modalHistoryPushed = false;
+    };
+    window.addEventListener('popstate', () => {
+      const overlay = document.getElementById('modal-overlay');
+      if (overlay && !overlay.classList.contains('hidden')) {
+        __origCloseModal();
+        modalHistoryPushed = false;
+      }
+    });
+
+    async function restartApp() {
+      showToast('Reiniciando aplicación...');
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+      } catch (e) {}
+      location.reload();
     }
 
     // 13. INICIALIZACIÓN
