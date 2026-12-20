@@ -1,0 +1,16 @@
+{
+  "name": "GymTrack Pro",
+  "short_name": "GymTrack",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://davidorjuelah.github.io/gymtrack-pro/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}
