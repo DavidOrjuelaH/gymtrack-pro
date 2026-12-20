@@ -3,7 +3,10 @@ const ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './vendor/app.css',
+  './vendor/lucide.min.js',
+  './vendor/chart.umd.min.js'
 ];
 
 self.addEventListener('install', (e) => {
