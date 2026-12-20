@@ -114,19 +114,20 @@
   <div id="rest-timer-bar" class="fixed bottom-[76px] left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md z-30 hidden">
     <div class="bg-zinc-900/95 backdrop-blur-lg border border-emerald-500/40 rounded-2xl p-3 shadow-2xl neon-glow">
       <div class="flex items-center justify-between gap-2 mb-2">
-        <div class="flex items-center gap-2">
-          <i data-lucide="timer" class="w-4 h-4 text-emerald-400"></i>
-          <span class="text-xs font-semibold text-zinc-300">Descanso</span>
-          <span id="rest-timer-display" class="text-lg font-extrabold text-emerald-400 tabular-nums">01:30</span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <i data-lucide="timer" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+          <span class="text-xs font-semibold text-zinc-300 hidden xs:inline">Descanso</span>
+          <span id="rest-timer-display" class="text-base font-extrabold text-emerald-400 tabular-nums">01:30</span>
         </div>
-        <div class="flex items-center gap-1.5">
-          <button onclick="adjustRest(-15)" class="btn-press px-2 py-1 rounded-lg bg-zinc-800 text-xs font-semibold text-zinc-300">-15s</button>
-          <button onclick="adjustRest(15)" class="btn-press px-2 py-1 rounded-lg bg-zinc-800 text-xs font-semibold text-zinc-300">+15s</button>
-          <button onclick="toggleRestPause()" id="rest-pause-btn" class="btn-press p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400">
-            <i data-lucide="pause" class="w-4 h-4"></i>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" onclick="adjustRest(-15)" class="btn-press px-2 py-1 rounded-lg bg-zinc-800 text-[11px] font-semibold text-zinc-200 whitespace-nowrap">-15s</button>
+          <button type="button" onclick="adjustRest(15)" class="btn-press px-2 py-1 rounded-lg bg-zinc-800 text-[11px] font-semibold text-zinc-200 whitespace-nowrap">+15s</button>
+          <button type="button" onclick="toggleRestPause()" id="rest-pause-btn" aria-label="Pausar descanso" class="btn-press px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 text-[11px] font-bold flex items-center gap-1 whitespace-nowrap">
+            <i data-lucide="pause" class="w-3.5 h-3.5"></i>
+            <span>Pausa</span>
           </button>
-          <button onclick="stopRestTimer()" class="btn-press p-1.5 rounded-lg bg-zinc-800 text-zinc-400">
-            <i data-lucide="x" class="w-4 h-4"></i>
+          <button type="button" onclick="stopRestTimer()" aria-label="Detener descanso" class="btn-press px-2 py-1 rounded-lg bg-zinc-800 text-zinc-300 text-[11px] font-semibold whitespace-nowrap">
+            Salir
           </button>
         </div>
       </div>
@@ -1106,11 +1107,18 @@
           `).join('')}
         </div>
 
-        <div class="grid grid-cols-2 gap-2.5 pt-2">
-          <button onclick="cancelWorkout()" class="btn-press py-3 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 text-sm font-semibold">Cancelar</button>
-          <button onclick="finishWorkout()" class="btn-press py-3 rounded-xl bg-emerald-500 text-zinc-950 text-sm font-bold neon-glow">Finalizar Sesión</button>
+        <div id="workout-actions" class="relative z-20 grid grid-cols-2 gap-2.5 pt-3 pb-4">
+          <button type="button" onclick="cancelWorkout()" class="btn-press py-3 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-sm font-semibold">Cancelar</button>
+          <button type="button" onclick="finishWorkout()" class="btn-press py-3 rounded-xl bg-emerald-500 text-zinc-950 text-sm font-bold neon-glow">Finalizar Sesión</button>
         </div>
       `;
+      const restBar = document.getElementById('rest-timer-bar');
+      const mainEl = document.getElementById('main-content');
+      if (restBar && !restBar.classList.contains('hidden') && mainEl) {
+        mainEl.classList.remove('pb-28', 'pb-48');
+        mainEl.classList.add('pb-56');
+        mainEl.style.paddingBottom = '14.5rem';
+      }
     }
 
     function updateSet(exIdx, sIdx, field, val) { activeWorkout.exercises[exIdx].sets[sIdx][field] = parseFloat(val) || 0; }
@@ -1200,7 +1208,18 @@
     function startRestTimer(seconds) {
       restTotal = seconds; restRemaining = seconds; restPaused = false;
       document.getElementById('rest-timer-bar').classList.remove('hidden');
-      document.getElementById('main-content')?.classList.replace('pb-28', 'pb-48');
+      const mainEl = document.getElementById('main-content');
+      if (mainEl) {
+        mainEl.classList.remove('pb-28', 'pb-48');
+        mainEl.classList.add('pb-56');
+        mainEl.style.paddingBottom = '14.5rem';
+      }
+      const btn = document.getElementById('rest-pause-btn');
+      if (btn) {
+        btn.setAttribute('aria-label', 'Pausar descanso');
+        btn.innerHTML = '<i data-lucide="pause" class="w-3.5 h-3.5"></i><span>Pausa</span>';
+      }
+      if (window.lucide && typeof window.lucide.createIcons === 'function') lucide.createIcons();
       updateRestUI();
       clearInterval(restInterval);
       restInterval = setInterval(() => {
@@ -1217,13 +1236,24 @@
     function adjustRest(d) { restRemaining = Math.max(0, restRemaining + d); if (restRemaining > restTotal) restTotal = restRemaining; updateRestUI(); }
     function toggleRestPause() {
       restPaused = !restPaused;
-      document.getElementById('rest-pause-btn').innerHTML = restPaused ? '<i data-lucide="play" class="w-4 h-4"></i>' : '<i data-lucide="pause" class="w-4 h-4"></i>';
-      lucide.createIcons();
+      const btn = document.getElementById('rest-pause-btn');
+      if (btn) {
+        btn.setAttribute('aria-label', restPaused ? 'Reanudar descanso' : 'Pausar descanso');
+        btn.innerHTML = restPaused
+          ? '<i data-lucide="play" class="w-3.5 h-3.5"></i><span>Seguir</span>'
+          : '<i data-lucide="pause" class="w-3.5 h-3.5"></i><span>Pausa</span>';
+      }
+      if (window.lucide && typeof window.lucide.createIcons === 'function') lucide.createIcons();
     }
     function stopRestTimer() {
       clearInterval(restInterval);
       document.getElementById('rest-timer-bar').classList.add('hidden');
-      document.getElementById('main-content')?.classList.replace('pb-48', 'pb-28');
+      const mainEl = document.getElementById('main-content');
+      if (mainEl) {
+        mainEl.classList.remove('pb-48', 'pb-56');
+        mainEl.classList.add('pb-28');
+        mainEl.style.paddingBottom = '';
+      }
     }
 
     // 11. RENDER: PROGRESO, CALENDARIO Y GRÁFICAS
@@ -1463,7 +1493,7 @@
         </div>
 
         <button onclick="restartApp()" class="w-full glass-card p-4 flex items-center justify-between text-left border-amber-500/30 hover:border-amber-400/50">
-          <div class="flex items-center gap-3"><i data-lucide="rotate-ccw" class="w-5 h-5 text-amber-400"></i><div><p class="text-sm font-bold">Reiniciar app</p><p class="text-xs text-zinc-400">Limpia caché y recarga conservando tus datos</p></div></div>
+          <div class="flex items-center gap-3"><i data-lucide="rotate-ccw" class="w-5 h-5 text-amber-400"></i><div><p class="text-sm font-bold">Reiniciar app</p><p class="text-xs text-zinc-400">Borra historial, rutinas, PIN y caché para empezar de cero</p></div></div>
           <i data-lucide="chevron-right" class="w-5 h-5 text-zinc-500"></i>
         </button>
 
@@ -1525,14 +1555,33 @@
     });
 
     async function restartApp() {
-      showToast('Reiniciando aplicación...');
+      const confirmed = window.confirm(
+        '¿Restablecer la app por completo? Se borrarán rutinas personalizadas, historial, peso, PIN y configuraciones guardadas.'
+      );
+      if (!confirmed) return;
+
+      showToast('Restableciendo datos y recargando...');
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.clear();
+      } catch (e) {}
+      try {
+        sessionStorage.clear();
+      } catch (e) {}
       try {
         if ('caches' in window) {
           const keys = await caches.keys();
           await Promise.all(keys.map(k => caches.delete(k)));
         }
       } catch (e) {}
-      location.reload();
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => r.unregister()));
+        }
+      } catch (e) {}
+      appData = getDefaultData();
+      location.replace(location.pathname + location.search);
     }
 
     // 13. INICIALIZACIÓN
